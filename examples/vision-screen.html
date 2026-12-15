@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>眺める画面のひな形</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@300;400;500&family=Zen+Old+Mincho:wght@400;600&display=swap">
+<style>
+/* ============================================================
+   「願望が実現した絵」を全画面で眺める画面のひな形
+
+   WimHof呼吸法アプリ（https://github.com/nabe-chan-1973/wimhof-breathing）
+   から、この機能だけを取り出して汎用化したもの。このファイル単体で動く。
+   別のアプリに持っていくときは、下の APP だけ書き換えればよい。
+
+   使いどころ：実践や瞑想の「前」と「後」に、登録しておいた絵を
+   画面いっぱいでゆっくり入れ替える。文字も操作も出さず、
+   ただ眺めるだけで次へ進む。
+   ============================================================ */
+:root{
+  --bg:#070c12; --bg-2:#0b131c; --line:#1a2836;
+  --text:#dfe8ef; --text-2:#9fb2c1; --text-3:#63798a;
+  --accent:#7fc7e8;
+  --f-disp:"Zen Old Mincho", "Yu Mincho", serif;
+  --f-body:"Zen Kaku Gothic New", "Hiragino Sans", system-ui, sans-serif;
+}
+*{box-sizing:border-box}
+/* ★ これが無いと、flex を使った要素は hidden を付けても消えない */
+[hidden]{display:none !important}
+body{margin:0; min-height:100vh; background:var(--bg); color:var(--text);
+  font-family:var(--f-body); -webkit-font-smoothing:antialiased}
+.wrap{max-width:520px; margin:0 auto; padding:26px 20px 60px}
+h1{margin:0 0 6px; font-family:var(--f-disp); font-size:21px; font-weight:600; letter-spacing:.06em}
+.lead{margin:0 0 24px; font-size:12.5px; line-height:1.8; color:var(--text-3)}
+h2{margin:0; font-size:11px; letter-spacing:.22em; text-transform:uppercase;
+  color:var(--text-3); font-weight:500}
+.sec{margin-top:26px; display:flex; flex-direction:column; gap:13px}
+.note{margin:0; font-size:12px; line-height:1.75; color:var(--text-3)}
+.msg{font-size:12.5px; line-height:1.7; color:var(--accent); min-height:1.2em}
+
+.row{display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:34px}
+.row b{font-weight:400; font-size:15px; letter-spacing:.03em}
+.seg{display:flex; background:var(--bg-2); border-radius:9px; padding:3px; gap:2px}
+.seg button{padding:8px 13px; border-radius:7px; font:inherit; font-size:13.5px;
+  color:var(--text-3); background:none; border:none; cursor:pointer; white-space:nowrap}
+.seg button[aria-pressed="true"]{background:var(--line); color:var(--text)}
+.step{display:flex; align-items:center; gap:2px; background:var(--bg-2); border-radius:9px; padding:3px}
+.step button{width:38px; height:34px; border-radius:7px; font-size:19px; line-height:1;
+  color:var(--text-2); background:none; border:none; cursor:pointer}
+.step .v{min-width:70px; text-align:center; font-variant-numeric:tabular-nums; font-size:15px}
+
+.btn{padding:14px 10px; border-radius:12px; background:transparent; border:1px solid var(--line);
+  color:var(--text-2); font:inherit; font-size:14px; letter-spacing:.04em; cursor:pointer; width:100%}
+.btn:active{background:var(--bg-2)}
+.btn.main{background:var(--accent); color:#061019; border-color:transparent; font-weight:700}
+
+/* ---------- 一覧 ---------- */
+.grid{display:grid; grid-template-columns:repeat(3,1fr); gap:8px}
+.thumb{position:relative; aspect-ratio:1; border-radius:10px; background:var(--bg-2);
+  background-size:cover; background-position:center}
+.thumb .del{position:absolute; top:5px; right:5px; width:25px; height:25px; border-radius:50%;
+  background:rgba(7,12,18,.72); color:#fff; font-size:15px; line-height:25px; text-align:center;
+  border:none; padding:0; cursor:pointer}
+
+/* ---------- 全画面で眺める ---------- */
+#vision{position:fixed; inset:0; z-index:50; background:#000; overflow:hidden; display:none}
+#vision.on{display:block}
+.vfill{
+  position:absolute; inset:0; opacity:0;
+  background-size:cover; background-position:center; background-repeat:no-repeat;
+  transition:opacity 1.8s ease;          /* ★ APP.fadeMs と合わせる */
+  will-change:opacity, transform;
+}
+.vfill.on{opacity:1; animation:vkb 16s ease-out forwards}
+@keyframes vkb{ from{transform:scale(1)} to{transform:scale(1.07)} }
+.vhint{position:absolute; left:0; right:0; z-index:2;
+  bottom:max(26px, env(safe-area-inset-bottom)); text-align:center;
+  font-size:12px; letter-spacing:.12em; color:rgba(255,255,255,.4);
+  text-shadow:0 1px 6px rgba(0,0,0,.6); pointer-events:none}
+@media (prefers-reduced-motion: reduce){ .vfill.on{animation:none} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>眺める画面のひな形</h1>
+  <p class="lead">願望が実現した絵を登録しておき、実践の前後に画面いっぱいで流します。
+    画像は端末の中だけに置かれ、どこにも送られません。</p>
+
+  <div class="sec">
+    <h2>登録した画像</h2>
+    <div class="grid" id="grid"></div>
+    <p class="note" id="head"></p>
+    <button class="btn" id="add">画像を追加</button>
+    <input type="file" id="file" accept="image/*" multiple hidden>
+    <div class="msg" id="msg"></div>
+  </div>
+
+  <div class="sec">
+    <h2>見せ方</h2>
+    <div class="row"><b>1枚あたり</b><div class="step" data-k="sec"></div></div>
+    <div class="row"><b>1回に見せる枚数</b><div class="step" data-k="show"></div></div>
+    <div class="row"><b>順番</b><div class="seg" id="order"></div></div>
+    <button class="btn main" id="play">眺めてみる</button>
+    <p class="note">タップで次の1枚へ。最後の1枚でタップすると閉じます。</p>
+  </div>
+</div>
+
+<div id="vision">
+  <div class="vfill" id="vA"></div>
+  <div class="vfill" id="vB"></div>
+  <div class="vhint" id="vHint"></div>
+</div>
+
+<script>
+"use strict";
+
+/* ============================================================
+   ここだけ書き換えれば、別のアプリに移植できる
+   ============================================================ */
+const APP = {
+  dbName: "vision-demo",   // IndexedDB の名前。アプリごとに変える
+  prefKey: "vision-demo.pref",
+  maxPx: 1920,             // 保存する長辺の上限。スマホの全画面には十分
+  quality: 0.82,           // JPEG の品質
+  thumbPx: 320,            // 一覧用の小さい版
+  fadeMs: 1800             // ★ CSS の .vfill transition と必ず合わせる
+};
+
+const pref = Object.assign(
+  { sec: 7, show: 5, order: "random" },
+  (() => { try{ return JSON.parse(localStorage.getItem(APP.prefKey) || "{}"); }catch(e){ return {}; } })()
+);
+const savePref = () => { try{ localStorage.setItem(APP.prefKey, JSON.stringify(pref)); }catch(e){} };
+
+/* ============================================================
+   保管
+   ★ 写真は localStorage には入らない（5MB 上限ですぐ溢れる）。
+     IndexedDB に Blob のまま置く。
+   ============================================================ */
+const IDB = {
+  db: null,
+  open(){
+    if(this.db) return Promise.resolve(this.db);
+    return new Promise((res, rej) => {
+      const r = indexedDB.open(APP.dbName, 1);
+      r.onupgradeneeded = () => {
+        if(!r.result.objectStoreNames.contains("img")) r.result.createObjectStore("img", { keyPath: "id" });
+      };
+      r.onsuccess = () => { this.db = r.result; res(this.db); };
+      r.onerror = () => rej(r.error);
+    });
+  },
+  async tx(mode, fn){
+    const db = await this.open();
+    return new Promise((res, rej) => {
+      const t = db.transaction("img", mode);
+      const req = fn(t.objectStore("img"));
+      t.oncomplete = () => res(req && req.result);
+      t.onerror = () => rej(t.error);
+    });
+  },
+  all(){ return this.tx("readonly", st => st.getAll()); },
+  put(rec){ return this.tx("readwrite", st => st.put(rec)); },
+  del(id){ return this.tx("readwrite", st => st.delete(id)); }
+};
+
+/* ============================================================
+   取り込み
+   ★ createImageBitmap の imageOrientation:"from-image" を使うこと。
+     これが無いと、スマホで撮った縦写真が横向きのまま保存される。
+   ============================================================ */
+async function shrink(file, max, quality){
+  let src = null, w = 0, h = 0;
+  try{
+    src = await createImageBitmap(file, { imageOrientation: "from-image" });
+    w = src.width; h = src.height;
+  }catch(e){
+    src = await new Promise((res, rej) => {
+      const u = URL.createObjectURL(file), i = new Image();
+      i.onload = () => { URL.revokeObjectURL(u); res(i); };
+      i.onerror = () => { URL.revokeObjectURL(u); rej(); };
+      i.src = u;
+    });
+    w = src.naturalWidth; h = src.naturalHeight;
+  }
+  const k = Math.min(1, max / Math.max(w, h));
+  const cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
+  const c = document.createElement("canvas");
+  c.width = cw; c.height = ch;
+  c.getContext("2d").drawImage(src, 0, 0, cw, ch);
+  if(src.close) src.close();
+  return new Promise(res => c.toBlob(b => res(b || file), "image/jpeg", quality));
+}
+
+async function addImages(files, note){
+  let ok = 0, ng = 0;
+  for(const f of files){
+    if(!/^image\//.test(f.type)){ ng++; continue; }
+    try{
+      const blob = await shrink(f, APP.maxPx, APP.quality);
+      const thumb = await shrink(f, APP.thumbPx, 0.7);
+      await IDB.put({ id: "v" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
+                      at: Date.now(), blob, thumb });
+      ok++;
+    }catch(e){ ng++; }
+  }
+  note(ok + " 枚を追加しました。" + (ng ? "（" + ng + " 枚は読み込めませんでした）" : ""));
+  renderImages();
+}
+
+/* ============================================================
+   全画面で眺める
+   アプリ本体からは Vision.start(終わったときの処理) を呼ぶだけ。
+   ============================================================ */
+const Vision = {
+  urls: [], i: 0, timer: 0, layer: 0, done: null, live: false,
+
+  async start(done){
+    done = done || (() => {});
+    let list = [];
+    try{ list = await IDB.all(); }catch(e){}
+    if(!list.length) return done();              // 1枚も無ければ素通りする
+
+    list.sort((a, b) => a.at - b.at);
+    if(pref.order === "random"){
+      for(let k = list.length - 1; k > 0; k--){
+        const j = Math.floor(Math.random() * (k + 1));
+        const t = list[k]; list[k] = list[j]; list[j] = t;
+      }
+    }
+    list = list.slice(0, Math.max(1, pref.show));
+
+    this.cleanup();
+    this.urls = list.map(x => URL.createObjectURL(x.blob));
+    this.i = -1; this.layer = 0; this.done = done; this.live = true;
+    document.getElementById("vision").classList.add("on");
+    this.next();
+  },
+
+  next(){
+    if(!this.live) return;
+    this.i++;
+    if(this.i >= this.urls.length) return this.finish();
+
+    const el = document.getElementById(this.layer ? "vB" : "vA");
+    const other = document.getElementById(this.layer ? "vA" : "vB");
+    el.style.backgroundImage = 'url("' + this.urls[this.i] + '")';
+    // ★ 同じ要素を使い回すので、アニメーションを一度消して付け直さないと
+    //    2枚目以降のゆっくりした拡大が始まらない
+    el.style.animation = "none"; void el.offsetWidth; el.style.animation = "";
+    el.classList.add("on");
+    other.classList.remove("on");
+    this.layer = this.layer ? 0 : 1;
+
+    document.getElementById("vHint").textContent =
+      this.i === this.urls.length - 1 ? "タップで進む" : "タップで次へ";
+
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.next(), pref.sec * 1000);
+  },
+
+  finish(){
+    if(!this.live) return;
+    this.live = false;
+    clearTimeout(this.timer);
+    const go = this.done; this.done = null;
+    document.getElementById("vA").classList.remove("on");
+    document.getElementById("vB").classList.remove("on");
+    document.getElementById("vision").classList.remove("on");
+    // ★ フェードが終わってから解放する。すぐ消すと最後の1枚が白く飛ぶ
+    setTimeout(() => this.cleanup(), APP.fadeMs + 200);
+    go();
+  },
+
+  cleanup(){
+    this.urls.forEach(u => { try{ URL.revokeObjectURL(u); }catch(e){} });
+    this.urls = [];
+  }
+};
+
+/* ============================================================
+   一覧
+   ============================================================ */
+async function renderImages(){
+  let list = [];
+  try{ list = await IDB.all(); }catch(e){}
+  list.sort((a, b) => a.at - b.at);
+
+  const size = list.reduce((a, x) => a + (x.blob ? x.blob.size : 0), 0);
+  document.getElementById("head").textContent = list.length
+    ? list.length + " 枚 ・ " + (size / 1048576).toFixed(1) + " MB"
+    : "まだ1枚もありません";
+
+  // ★ 作り直すたびに古い URL を解放しないと、開くたびに漏れていく
+  (renderImages._urls || []).forEach(u => { try{ URL.revokeObjectURL(u); }catch(e){} });
+  renderImages._urls = [];
+
+  const box = document.getElementById("grid");
+  box.innerHTML = list.map(x => {
+    const u = URL.createObjectURL(x.thumb || x.blob);
+    renderImages._urls.push(u);
+    return '<div class="thumb" style="background-image:url(\'' + u + '\')">'
+      + '<button class="del" data-id="' + x.id + '" aria-label="削除">×</button></div>';
+  }).join("");
+
+  box.querySelectorAll(".del").forEach(b =>
+    b.addEventListener("click", async () => { await IDB.del(b.dataset.id); renderImages(); }));
+}
+
+/* ============================================================
+   操作
+   ============================================================ */
+const SPEC = { sec: { min: 3, max: 20, unit: "秒" }, show: { min: 1, max: 20, unit: "枚" } };
+
+document.querySelectorAll(".step").forEach(el => {
+  const k = el.dataset.k, sp = SPEC[k];
+  const dec = document.createElement("button"); dec.textContent = "−";
+  const v = document.createElement("div"); v.className = "v";
+  const inc = document.createElement("button"); inc.textContent = "+";
+  const paint = () => { v.textContent = pref[k] + " " + sp.unit; };
+  const bump = d => { pref[k] = Math.max(sp.min, Math.min(sp.max, pref[k] + d)); paint(); savePref(); };
+  dec.addEventListener("click", () => bump(-1));
+  inc.addEventListener("click", () => bump(1));
+  el.append(dec, v, inc); paint();
+});
+
+const orderBox = document.getElementById("order");
+[["ランダム", "random"], ["登録順", "seq"]].forEach(o => {
+  const b = document.createElement("button");
+  b.textContent = o[0];
+  b.setAttribute("aria-pressed", String(pref.order === o[1]));
+  b.addEventListener("click", () => {
+    pref.order = o[1]; savePref();
+    [...orderBox.children].forEach(c => c.setAttribute("aria-pressed", "false"));
+    b.setAttribute("aria-pressed", "true");
+  });
+  orderBox.appendChild(b);
+});
+
+const note = t => { document.getElementById("msg").textContent = t; };
+document.getElementById("add").addEventListener("click", () => document.getElementById("file").click());
+document.getElementById("file").addEventListener("change", e => {
+  const files = [...(e.target.files || [])];
+  e.target.value = "";
+  if(files.length) addImages(files, note);
+});
+document.getElementById("vision").addEventListener("click", () => Vision.next());
+
+/* ★ 本体に組み込むときの注意
+   音を鳴らすアプリなら、音の解禁（AudioContext の resume など）は
+   「はじめる」を押したその瞬間、同期的に済ませること。
+   眺めている間に非同期で解禁しようとすると、端末に止められる。
+
+       function beginFlow(){
+         Audio.init();            // ← タップのこの瞬間に
+         Vision.start(startSession);
+       }
+*/
+document.getElementById("play").addEventListener("click", () => Vision.start(() => note("終わりました。")));
+
+renderImages();
+</script>
+</body>
+</html>

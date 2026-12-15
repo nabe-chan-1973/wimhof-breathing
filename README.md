@@ -64,6 +64,25 @@ python tools/embed_voice.py                                # index.html に埋�
 `--only in,out` で一部だけ作り直せます。`tools/embed_voice.py --clear` で
 埋め込みを消すと、端末の音声合成による読み上げに戻ります。
 
+## 画面を別のアプリで使う
+
+`examples/` の2つは、この2つの画面だけを取り出して汎用化した、
+単体で動くファイルです。別のアプリに持っていくときは、どちらも
+ファイル冒頭の `APP` だけ書き換えます。つまずきやすいところは
+★ 付きのコメントで残してあります。
+
+### 眺める画面
+
+**https://nabe-chan-1973.github.io/wimhof-breathing/examples/vision-screen.html**
+
+登録した絵を全画面でゆっくり入れ替えます。本体からは
+`Vision.start(終わったときの処理)` を呼ぶだけです。
+
+- 写真は localStorage に入らないので IndexedDB に置く
+- `createImageBitmap` の `imageOrientation` を使う（縦写真が横向きになる）
+- 音を鳴らすアプリなら、音の解禁はタップのその瞬間に済ませる
+- 作り直すたびにオブジェクトURLを解放する
+
 ## 記録画面を別のアプリで使う
 
 `examples/record-screen.html` は、この記録画面（連続日数・のべ日数・
