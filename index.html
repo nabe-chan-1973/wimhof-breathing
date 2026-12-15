@@ -220,10 +220,22 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 #vision{padding:0; background:#000; overflow:hidden}
 .vfill{
   position:absolute; inset:0; opacity:0;
-  background-size:cover; background-position:center; background-repeat:no-repeat;
-  transition:opacity 1.8s ease; will-change:opacity, transform;
+  transition:opacity 1.8s ease; will-change:opacity;
 }
-.vfill.on{opacity:1; animation:vkb 16s ease-out forwards}
+.vfill.on{opacity:1}
+.vfill i{
+  position:absolute; inset:0; display:block;
+  background-position:center; background-repeat:no-repeat;
+}
+/* 全体を表示：絵は切らずに収め、同じ絵をぼかして背景に敷く。
+   黒帯より収まりがよく、画面も埋まる。 */
+.vbg{ background-size:cover; filter:blur(26px) brightness(.42); transform:scale(1.15) }
+.vimg{ background-size:contain }
+
+/* 画面いっぱい：切れてもよいので埋める。こちらだけゆっくり拡大する */
+#vision.fill .vbg{ display:none }
+#vision.fill .vimg{ background-size:cover }
+#vision.fill .vfill.on .vimg{ animation:vkb 16s ease-out forwards }
 @keyframes vkb{ from{transform:scale(1)} to{transform:scale(1.07)} }
 .vhint{
   position:absolute; left:0; right:0; z-index:2;
@@ -232,7 +244,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
   color:rgba(255,255,255,.4); text-shadow:0 1px 6px rgba(0,0,0,.6);
   pointer-events:none;
 }
-@media (prefers-reduced-motion: reduce){ .vfill.on{animation:none} }
+@media (prefers-reduced-motion: reduce){ #vision.fill .vfill.on .vimg{animation:none} }
 
 /* ---------- 画像の管理 ---------- */
 #images{gap:0; padding-top:max(18px, env(safe-area-inset-top))}
@@ -544,6 +556,10 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
         <div class="row-label"><b>順番</b></div>
         <div class="seg-ctl" id="ctlVisionOrder"></div>
       </div>
+      <div class="row stack">
+        <div class="row-label"><b>画像の見せ方</b><small id="fitNote"></small></div>
+        <div class="seg-ctl" id="ctlVisionFit"></div>
+      </div>
       <div class="row">
         <div class="row-label"><b>登録した画像</b><small id="visionCount"></small></div>
         <button class="btn ghost tiny" id="toImages" type="button">管理</button>
@@ -608,8 +624,8 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 
 <!-- ===================== 眺める ===================== -->
 <section id="vision" class="screen">
-  <div class="vfill" id="vA"></div>
-  <div class="vfill" id="vB"></div>
+  <div class="vfill" id="vA"><i class="vbg"></i><i class="vimg"></i></div>
+  <div class="vfill" id="vB"><i class="vbg"></i><i class="vimg"></i></div>
   <div class="vhint" id="vHint"></div>
 </section>
 
@@ -686,6 +702,7 @@ const DEFAULTS = {
   visionSec: 7,         // 1枚あたりの秒数
   visionShow: 5,        // 1回に見せる枚数
   visionOrder: "random",// random | seq
+  visionFit: "contain", // contain = 全体を表示 / cover = 画面いっぱい
   volume: 60,
   failsafe: 180,
   maxHold: 300,
@@ -1681,6 +1698,8 @@ const Vision = {
     list = list.slice(0, Math.max(1, cfg.visionShow));
 
     this.cleanup();
+    const v = document.getElementById("vision");
+    v.classList.toggle("fill", cfg.visionFit === "cover");
     this.urls = list.map(x => URL.createObjectURL(x.blob));
     this.i = -1; this.layer = 0; this.done = done; this.live = true;
     requestWake();
@@ -1695,9 +1714,12 @@ const Vision = {
 
     const el = document.getElementById(this.layer ? "vB" : "vA");
     const other = document.getElementById(this.layer ? "vA" : "vB");
-    el.style.backgroundImage = 'url("' + this.urls[this.i] + '")';
-    // クラスを付け直してゆっくりした拡大をやり直す
-    el.style.animation = "none"; void el.offsetWidth; el.style.animation = "";
+    const url = 'url("' + this.urls[this.i] + '")';
+    el.querySelector(".vbg").style.backgroundImage = url;
+    el.querySelector(".vimg").style.backgroundImage = url;
+    // 付け直さないと、2枚目以降のゆっくりした拡大が始まらない
+    const im = el.querySelector(".vimg");
+    im.style.animation = "none"; void im.offsetWidth; im.style.animation = "";
     el.classList.add("on");
     other.classList.remove("on");
     this.layer = this.layer ? 0 : 1;
@@ -2074,6 +2096,10 @@ async function visionCount(){
 }
 
 function renderNotes(){
+  const f = $("#fitNote");
+  if(f) f.textContent = cfg.visionFit === "cover"
+    ? "画面を埋めます。はみ出した部分は切れます"
+    : "絵の全体が見えます。余白には同じ絵をぼかして敷きます";
   const p = $("#paceNote");
   if(p) p.textContent = "1呼吸 " + PACE[cfg.pace].toFixed(1) + "秒 ・ "
     + cfg.breaths + "回で " + mmss(ventDur());
@@ -2223,6 +2249,9 @@ function buildSettings(){
   buildSegs($("#ctlVisionOrder"), [
     { label:"ランダム", value:"random" }, { label:"登録順", value:"seq" }
   ], "visionOrder");
+  buildSegs($("#ctlVisionFit"), [
+    { label:"全体を表示", value:"contain" }, { label:"画面いっぱい", value:"cover" }
+  ], "visionFit");
   buildSegs($("#ctlBells"), [
     { label:"ティンシャ", value:"metal" }, { label:"シンプル", value:"simple" }
   ], "bells", () => { Audio_.init(); Audio_.chime(); });
