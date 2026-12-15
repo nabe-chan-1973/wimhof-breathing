@@ -215,6 +215,41 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .dot-alert{color:var(--ember); font-size:15px; line-height:1; vertical-align:middle}
 
 /* ============================================================
+   眺める画面
+   ============================================================ */
+#vision{padding:0; background:#000; overflow:hidden}
+.vfill{
+  position:absolute; inset:0; opacity:0;
+  background-size:cover; background-position:center; background-repeat:no-repeat;
+  transition:opacity 1.8s ease; will-change:opacity, transform;
+}
+.vfill.on{opacity:1; animation:vkb 16s ease-out forwards}
+@keyframes vkb{ from{transform:scale(1)} to{transform:scale(1.07)} }
+.vhint{
+  position:absolute; left:0; right:0; z-index:2;
+  bottom:max(26px, env(safe-area-inset-bottom));
+  text-align:center; font-size:12px; letter-spacing:.12em;
+  color:rgba(255,255,255,.4); text-shadow:0 1px 6px rgba(0,0,0,.6);
+  pointer-events:none;
+}
+@media (prefers-reduced-motion: reduce){ .vfill.on{animation:none} }
+
+/* ---------- 画像の管理 ---------- */
+#images{gap:0; padding-top:max(18px, env(safe-area-inset-top))}
+.img-body{flex:1; overflow-y:auto; overscroll-behavior:contain; padding:18px 0 20px;
+  display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; align-content:start}
+.thumb{position:relative; aspect-ratio:1; border-radius:10px; background:var(--bg-2);
+  background-size:cover; background-position:center}
+.thumb .del{
+  position:absolute; top:5px; right:5px; width:25px; height:25px; border-radius:50%;
+  background:rgba(7,12,18,.72); color:#fff; font-size:15px; line-height:25px;
+  text-align:center; padding:0;
+}
+.img-foot{flex:none; padding-top:14px; border-top:1px solid var(--line-soft);
+  display:flex; flex-direction:column; gap:10px}
+.img-note{font-size:12px; line-height:1.75; color:var(--text-3)}
+
+/* ============================================================
    設定
    ============================================================ */
 #settings{gap:0; padding-top:max(18px, env(safe-area-inset-top))}
@@ -492,6 +527,30 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
     </div>
 
     <div class="group">
+      <h3>イメージ</h3>
+      <div class="row stack">
+        <div class="row-label"><b>眺める場面</b><small>願望が実現した絵を、画面いっぱいに流します</small></div>
+        <div class="seg-ctl" id="ctlVisionWhen"></div>
+      </div>
+      <div class="row">
+        <div class="row-label"><b>1枚あたり</b></div>
+        <div class="step" data-step="visionSec"></div>
+      </div>
+      <div class="row">
+        <div class="row-label"><b>1回に見せる枚数</b></div>
+        <div class="step" data-step="visionShow"></div>
+      </div>
+      <div class="row">
+        <div class="row-label"><b>順番</b></div>
+        <div class="seg-ctl" id="ctlVisionOrder"></div>
+      </div>
+      <div class="row">
+        <div class="row-label"><b>登録した画像</b><small id="visionCount"></small></div>
+        <button class="btn ghost tiny" id="toImages" type="button">管理</button>
+      </div>
+    </div>
+
+    <div class="group">
       <h3>安全装置</h3>
       <div class="row">
         <div class="row-label"><b>生存確認の鐘</b><small>息止め中、この間隔でそっと鐘を鳴らします</small></div>
@@ -547,6 +606,31 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
   <button class="btn" id="doneBtn">ホームへ</button>
 </section>
 
+<!-- ===================== 眺める ===================== -->
+<section id="vision" class="screen">
+  <div class="vfill" id="vA"></div>
+  <div class="vfill" id="vB"></div>
+  <div class="vhint" id="vHint"></div>
+</section>
+
+<!-- ===================== 画像の管理 ===================== -->
+<section id="images" class="screen">
+  <div class="set-head">
+    <h2>イメージ</h2>
+    <button class="quit" id="closeImages">閉じる</button>
+  </div>
+  <div class="img-body" id="imgBody"></div>
+  <div class="img-foot">
+    <div class="img-note" id="imgHead"></div>
+    <div class="img-note">願望が実現した絵を登録しておくと、実践の前後に画面いっぱいで流れます。
+      画像は端末の中だけに置かれ、どこにも送られません。
+      ただし<b>記録の書き出しには含まれない</b>ので、元の写真は手元に残しておいてください。</div>
+    <button class="btn ghost" id="imgAdd" type="button">画像を追加</button>
+    <input type="file" id="imgFile" accept="image/*" multiple hidden>
+    <div class="bk-msg" id="imgMsg"></div>
+  </div>
+</section>
+
 <!-- ===================== 記録 ===================== -->
 <section id="record" class="screen">
   <div class="set-head">
@@ -598,6 +682,10 @@ const DEFAULTS = {
   holdEnd: "signal",    // signal = 合図して延長を待つ / auto = 目標時間で自動的に次へ
   bgm: "deep",          // deep | warm | off
   bells: "metal",       // metal = ティンシャとゴング / simple = 従来の電子音
+  visionWhen: "both",   // both | before | after | off
+  visionSec: 7,         // 1枚あたりの秒数
+  visionShow: 5,        // 1回に見せる枚数
+  visionOrder: "random",// random | seq
   volume: 60,
   failsafe: 180,
   maxHold: 300,
@@ -1445,10 +1533,11 @@ function finish(){
         '<div class="res"><span class="rl">ラウンド ' + (i + 1) + '</span>' +
         '<span class="rv' + (s === best ? " best" : "") + '">' + mmss(s) + "</span></div>").join("")
     : '<div class="res"><span class="rl">記録なし</span><span class="rv">—</span></div>';
-  show("done");
+  Vision.start("after", () => show("done"));
 }
 
 function quit(){
+  Vision.finish();
   const res = S.results.slice();
   stopSession();
   if(res.length >= 1) saveLog(res);
@@ -1486,6 +1575,189 @@ function saveLog(res){
     list.unshift({ t: Date.now(), d: dkey(new Date()), r: res, p: cfg.pace, b: cfg.breaths });
     localStorage.setItem("wh.log", JSON.stringify(list.slice(0, 2000)));
   }catch(e){}
+}
+
+/* ============================================================
+   イメージ（願望が実現した絵）
+
+   写真は localStorage には入らない（5MB で溢れる）ので IndexedDB に置く。
+   取り込むときに長辺1920pxのJPEGへ縮めて、一覧用の小さい版も一緒に作る。
+   端末の中だけに置かれ、どこにも送らない。
+   ============================================================ */
+const IDB = {
+  db: null,
+  open(){
+    if(this.db) return Promise.resolve(this.db);
+    return new Promise((res, rej) => {
+      const r = indexedDB.open("wh.vision", 1);
+      r.onupgradeneeded = () => {
+        if(!r.result.objectStoreNames.contains("img")) r.result.createObjectStore("img", { keyPath: "id" });
+      };
+      r.onsuccess = () => { this.db = r.result; res(this.db); };
+      r.onerror = () => rej(r.error);
+    });
+  },
+  async tx(mode, fn){
+    const db = await this.open();
+    return new Promise((res, rej) => {
+      const t = db.transaction("img", mode);
+      const req = fn(t.objectStore("img"));
+      t.oncomplete = () => res(req && req.result);
+      t.onerror = () => rej(t.error);
+    });
+  },
+  all(){ return this.tx("readonly", st => st.getAll()); },
+  put(rec){ return this.tx("readwrite", st => st.put(rec)); },
+  del(id){ return this.tx("readwrite", st => st.delete(id)); }
+};
+
+/* 読み込んだ画像を指定の長辺まで縮める。
+   createImageBitmap なら、スマホ写真の回転情報（EXIF）も正しく扱える。 */
+async function shrink(file, max, quality){
+  let src = null, w = 0, h = 0;
+  try{
+    src = await createImageBitmap(file, { imageOrientation: "from-image" });
+    w = src.width; h = src.height;
+  }catch(e){
+    src = await new Promise((res, rej) => {
+      const u = URL.createObjectURL(file), i = new Image();
+      i.onload = () => { URL.revokeObjectURL(u); res(i); };
+      i.onerror = () => { URL.revokeObjectURL(u); rej(); };
+      i.src = u;
+    });
+    w = src.naturalWidth; h = src.naturalHeight;
+  }
+  const k = Math.min(1, max / Math.max(w, h));
+  const cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
+  const c = document.createElement("canvas");
+  c.width = cw; c.height = ch;
+  c.getContext("2d").drawImage(src, 0, 0, cw, ch);
+  if(src.close) src.close();
+  return new Promise(res => c.toBlob(b => res(b || file), "image/jpeg", quality));
+}
+
+async function addImages(files, note){
+  let ok = 0, ng = 0;
+  for(const f of files){
+    if(!/^image\//.test(f.type)){ ng++; continue; }
+    try{
+      const blob = await shrink(f, 1920, 0.82);
+      const thumb = await shrink(f, 320, 0.7);
+      await IDB.put({ id: "v" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
+                      at: Date.now(), blob, thumb });
+      ok++;
+    }catch(e){ ng++; }
+  }
+  note(ok + " 枚を追加しました。" + (ng ? "（" + ng + " 枚は読み込めませんでした）" : ""));
+  renderImages();
+}
+
+/* ============================================================
+   眺める画面
+   余計なものを出さず、ゆっくり入れ替える。タップで次の1枚へ。
+   最後の1枚でタップすると先へ進む。
+   ============================================================ */
+const Vision = {
+  urls: [], i: 0, timer: 0, layer: 0, done: null, live: false,
+
+  wants(when){
+    if(cfg.visionWhen === "off") return false;
+    return cfg.visionWhen === "both" || cfg.visionWhen === when;
+  },
+
+  async start(when, done){
+    if(!this.wants(when)) return done();
+    let list = [];
+    try{ list = await IDB.all(); }catch(e){}
+    if(!list.length) return done();
+
+    list.sort((a, b) => a.at - b.at);
+    if(cfg.visionOrder === "random"){
+      for(let k = list.length - 1; k > 0; k--){
+        const j = Math.floor(Math.random() * (k + 1));
+        const t = list[k]; list[k] = list[j]; list[j] = t;
+      }
+    }
+    list = list.slice(0, Math.max(1, cfg.visionShow));
+
+    this.cleanup();
+    this.urls = list.map(x => URL.createObjectURL(x.blob));
+    this.i = -1; this.layer = 0; this.done = done; this.live = true;
+    requestWake();
+    show("vision");
+    this.next();
+  },
+
+  next(){
+    if(!this.live) return;
+    this.i++;
+    if(this.i >= this.urls.length) return this.finish();
+
+    const el = document.getElementById(this.layer ? "vB" : "vA");
+    const other = document.getElementById(this.layer ? "vA" : "vB");
+    el.style.backgroundImage = 'url("' + this.urls[this.i] + '")';
+    // クラスを付け直してゆっくりした拡大をやり直す
+    el.style.animation = "none"; void el.offsetWidth; el.style.animation = "";
+    el.classList.add("on");
+    other.classList.remove("on");
+    this.layer = this.layer ? 0 : 1;
+
+    const last = this.i === this.urls.length - 1;
+    const hint = document.getElementById("vHint");
+    hint.textContent = last ? "タップで進む" : "タップで次へ";
+
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.next(), cfg.visionSec * 1000);
+  },
+
+  finish(){
+    if(!this.live) return;
+    this.live = false;
+    clearTimeout(this.timer);
+    const go = this.done; this.done = null;
+    document.getElementById("vA").classList.remove("on");
+    document.getElementById("vB").classList.remove("on");
+    setTimeout(() => this.cleanup(), 2000);
+    if(go) go();
+  },
+
+  cleanup(){
+    this.urls.forEach(u => { try{ URL.revokeObjectURL(u); }catch(e){} });
+    this.urls = [];
+  }
+};
+
+/* ============================================================
+   画像の管理
+   ============================================================ */
+async function renderImages(){
+  const box = document.getElementById("imgBody");
+  if(!box) return;
+  let list = [];
+  try{ list = await IDB.all(); }catch(e){}
+  list.sort((a, b) => a.at - b.at);
+
+  const size = list.reduce((a, x) => a + (x.blob ? x.blob.size : 0), 0);
+  const head = document.getElementById("imgHead");
+  head.textContent = list.length
+    ? list.length + " 枚 ・ " + (size / 1048576).toFixed(1) + " MB"
+    : "まだ1枚もありません";
+
+  // 前回の URL を解放してから作り直す
+  (renderImages._urls || []).forEach(u => { try{ URL.revokeObjectURL(u); }catch(e){} });
+  renderImages._urls = [];
+
+  box.innerHTML = list.map(x => {
+    const u = URL.createObjectURL(x.thumb || x.blob);
+    renderImages._urls.push(u);
+    return '<div class="thumb" style="background-image:url(\'' + u + '\')">'
+      + '<button class="del" data-id="' + x.id + '" type="button" aria-label="削除">×</button></div>';
+  }).join("");
+
+  box.querySelectorAll(".del").forEach(b => b.addEventListener("click", async () => {
+    await IDB.del(b.dataset.id);
+    renderImages();
+  }));
 }
 
 /* ============================================================
@@ -1793,6 +2065,14 @@ function renderBar(){
   $("#homeBar").innerHTML = parts.map(p =>
     '<i class="seg ' + p[0] + '" style="flex:' + p[1].toFixed(1) + ' 0 0"></i>').join("");
 }
+async function visionCount(){
+  const el = $("#visionCount");
+  if(!el) return;
+  let n = 0;
+  try{ n = (await IDB.all()).length; }catch(e){}
+  el.textContent = n ? n + " 枚" : "まだありません";
+}
+
 function renderNotes(){
   const p = $("#paceNote");
   if(p) p.textContent = "1呼吸 " + PACE[cfg.pace].toFixed(1) + "秒 ・ "
@@ -1820,6 +2100,8 @@ const STEPS = {
   recovery:   { min:8,   max:25,  step:1,  fmt:v => v + " 秒" },
   meditation: { min:180, max:1800, step:60, fmt:v => jaDur(v) },
   volume:     { min:0,   max:100, step:10, fmt:v => v + " %" },
+  visionSec:  { min:3,   max:20,  step:1,  fmt:v => v + " 秒" },
+  visionShow: { min:1,   max:20,  step:1,  fmt:v => v + " 枚" },
   failsafe:   { min:60,  max:300, step:30, fmt:v => jaDur(v) },
   maxHold:    { min:120, max:600, step:30, fmt:v => jaDur(v) }
 };
@@ -1934,11 +2216,19 @@ function buildSettings(){
   buildSegs($("#ctlBgm"), [
     { label:"ディープ", value:"deep" }, { label:"ウォーム", value:"warm" }, { label:"なし", value:"off" }
   ], "bgm");
+  buildSegs($("#ctlVisionWhen"), [
+    { label:"前と後", value:"both" }, { label:"前だけ", value:"before" },
+    { label:"後だけ", value:"after" }, { label:"なし", value:"off" }
+  ], "visionWhen");
+  buildSegs($("#ctlVisionOrder"), [
+    { label:"ランダム", value:"random" }, { label:"登録順", value:"seq" }
+  ], "visionOrder");
   buildSegs($("#ctlBells"), [
     { label:"ティンシャ", value:"metal" }, { label:"シンプル", value:"simple" }
   ], "bells", () => { Audio_.init(); Audio_.chime(); });
   document.querySelectorAll(".step[data-step]").forEach(buildStep);
   buildHolds();
+  visionCount();
   if(isIOS()){
     const n = $("#iosNote");
     n.hidden = false;
@@ -1967,8 +2257,26 @@ $("#toSettings").addEventListener("click", () => show("settings"));
 $("#streak").addEventListener("click", () => { renderRecord(); show("record"); });
 $("#closeRecord").addEventListener("click", () => { show("home"); renderHome(); });
 $("#closeSettings").addEventListener("click", () => { show("home"); renderHome(); });
-$("#startBtn").addEventListener("click", startSession);
-$("#startFromSettings").addEventListener("click", startSession);
+/* はじめる前に眺める。音の解禁はタップのこの瞬間に済ませておく
+   （眺めている間に非同期で解禁しようとすると、端末に止められる）。 */
+function beginFlow(){
+  Audio_.init();
+  Voice.prime();
+  if(!Audio_.pad) Audio_.padStart();
+  Vision.start("before", startSession);
+}
+$("#startBtn").addEventListener("click", beginFlow);
+$("#startFromSettings").addEventListener("click", beginFlow);
+
+$("#toImages").addEventListener("click", () => { renderImages(); show("images"); });
+$("#closeImages").addEventListener("click", () => { show("settings"); visionCount(); });
+$("#imgAdd").addEventListener("click", () => $("#imgFile").click());
+$("#imgFile").addEventListener("change", e => {
+  const files = [...(e.target.files || [])];
+  e.target.value = "";
+  if(files.length) addImages(files, t => { $("#imgMsg").textContent = t; });
+});
+document.getElementById("vision").addEventListener("click", () => Vision.next());
 $("#doneBtn").addEventListener("click", () => { show("home"); renderHome(); });
 $("#quitBtn").addEventListener("click", e => { e.stopPropagation(); quit(); });
 $("#toSafety").addEventListener("click", () => $("#disclaimer").classList.add("on"));
